@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
-import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { readFile, realpath } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 import { HELP_TEXT, parseArgs } from "./mojian-cli/commands.mjs";
 import { CliError, EXIT_CODES } from "./mojian-cli/errors.mjs";
@@ -19,11 +19,12 @@ export async function executeCli(argv, context) {
     const handler = context.handlers[parsed.command];
 
     if (handler) {
-      return await handler({
+      const exitCode = await handler({
         options: parsed.options,
         stdout: context.stdout,
         stderr: context.stderr,
       });
+      return exitCode === undefined ? EXIT_CODES.OK : exitCode;
     }
 
     if (parsed.command === "help") {
@@ -56,7 +57,9 @@ const defaultContext = {
 };
 
 const isDirectExecution =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+  process.argv[1] &&
+  (await realpath(fileURLToPath(import.meta.url))) ===
+    (await realpath(process.argv[1]));
 
 if (isDirectExecution) {
   process.exitCode = await executeCli(process.argv.slice(2), defaultContext);
