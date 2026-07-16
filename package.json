@@ -10,6 +10,9 @@
   "version": "0.0.0",
   "type": "module",
   "main": "dist-electron/main.js",
+  "bin": {
+    "mojian": "./scripts/mojian-cli.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -26,6 +29,7 @@
     "check:workflows": "prettier --check \".github/workflows/*.yml\"",
     "test": "vitest",
     "test:run": "vitest run",
+    "cli:test": "vitest run tests/cli",
     "verify:release": "node scripts/verify-release-artifacts.mjs"
   },
   "devDependencies": {
