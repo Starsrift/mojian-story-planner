@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 import { parseArgs, HELP_TEXT } from "../../scripts/mojian-cli/commands.mjs";
@@ -88,6 +89,26 @@ describe("executeCli", () => {
 });
 
 describe("executable entry point", () => {
+  it("imports without executing when argv entry is not a file", () => {
+    const executableUrl = pathToFileURL(
+      join(process.cwd(), "scripts/mojian-cli.mjs"),
+    ).href;
+    const source = `
+      process.argv[1] = "-";
+      await import(${JSON.stringify(executableUrl)});
+      process.stdout.write("imported\\n");
+    `;
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--eval", source],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe("imported\n");
+  });
+
   it("runs when invoked through a symbolic link", async () => {
     const directory = await mkdtemp(join(tmpdir(), "mojian-cli-"));
     const executable = join(process.cwd(), "scripts/mojian-cli.mjs");

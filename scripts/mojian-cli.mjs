@@ -56,11 +56,19 @@ const defaultContext = {
   handlers: {},
 };
 
-const isDirectExecution =
-  process.argv[1] &&
-  (await realpath(fileURLToPath(import.meta.url))) ===
-    (await realpath(process.argv[1]));
+async function isDirectExecution() {
+  if (!process.argv[1]) return false;
 
-if (isDirectExecution) {
+  try {
+    return (
+      (await realpath(fileURLToPath(import.meta.url))) ===
+      (await realpath(process.argv[1]))
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (await isDirectExecution()) {
   process.exitCode = await executeCli(process.argv.slice(2), defaultContext);
 }
