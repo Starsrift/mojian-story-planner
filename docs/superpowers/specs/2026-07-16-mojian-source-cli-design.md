@@ -1,7 +1,7 @@
 # Mojian Source CLI Design
 
 Date: 2026-07-16
-Status: Approved in conversation; pending written-spec review
+Status: Approved
 
 ## Summary
 
@@ -171,6 +171,7 @@ The versioned configuration file is stored at:
 It records:
 
 - Schema version.
+- Canonical configuration file path.
 - Canonical source repository path.
 - Remote name and remote URL at installation time.
 - Source branch name.
@@ -194,10 +195,14 @@ live under the repository's ignored `.worktrees/` directory:
 .worktrees/cli-candidate
 ```
 
-The active worktree is detached at the recorded active commit. The candidate is
-created for install or update verification and is promoted only after its tests
-and build succeed. Runtime deletion is allowed only when Git confirms that the
-canonical path is a registered worktree under the configured source repository.
+The two paths operate as rotating slots. The configured active slot is detached
+at the recorded active commit. A new commit is built in the configured candidate
+slot while the active slot remains intact. The candidate plist starts the new
+service directly from that slot. Only after health checks pass does the config
+atomically swap the active and candidate path roles. This preserves the previous
+runtime for rollback without renaming or deleting a running worktree. Runtime
+deletion is allowed only when Git confirms that the canonical path is a
+registered worktree under the configured source repository.
 
 ### LaunchAgent
 
@@ -226,10 +231,11 @@ left for the user to resolve; Mojian does not terminate an unrelated owner.
 6. Render the candidate plist to a temporary file and validate it with
    `plutil -lint`.
 7. Preserve the current plist and active runtime metadata when updating.
-8. Stop the old LaunchAgent, promote the candidate runtime, install the new
-   plist, and start the agent.
+8. Stop the old LaunchAgent, install a plist pointing at the candidate slot,
+   and start the new agent without removing the old runtime.
 9. Verify launchd state, the localhost listener, and the HTTP response.
-10. Commit configuration only after health checks pass.
+10. Atomically commit configuration with the active and candidate slot roles
+    swapped only after health checks pass.
 
 If any step after stopping the old service fails, the CLI restores the previous
 plist and runtime metadata, starts the previous service, verifies it, and
@@ -338,4 +344,3 @@ The implementation will update the README with:
 - Default uninstall preserves all creative data and recoverable CLI state.
 - Purge deletes only verified CLI-managed files and explains browser cleanup.
 - Unit, isolated integration, repository, build, and macOS acceptance checks pass.
-
