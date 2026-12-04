@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import {
   mkdir,
   mkdtemp,
@@ -8,7 +9,10 @@ import {
 } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
+
 import {
   readConfig,
   validateConfig,
@@ -19,6 +23,7 @@ import { createManagedPaths } from "../../scripts/mojian-cli/paths.mjs";
 import { createValidConfig } from "./helpers";
 
 const validConfig = createValidConfig();
+const execFileAsync = promisify(execFile);
 
 describe("managed paths", () => {
   it("keeps service state under the macOS user Library and runtimes under the source worktrees", () => {
@@ -137,6 +142,58 @@ describe("configuration", () => {
       "cli-config.json",
       "cli-config.json.foreign.tmp",
     ]);
+  });
+
+  it("preserves a pre-existing temporary file when exclusive creation collides", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "mojian-config-collision-"));
+    const path = join(directory, "cli-config.json");
+    const collisionId = "00000000-0000-4000-8000-000000000000";
+    const collisionScript = `
+      import crypto from "node:crypto";
+      import { readFile, writeFile } from "node:fs/promises";
+      import { syncBuiltinESMExports } from "node:module";
+
+      const collisionId = process.env.MOJIAN_COLLISION_ID;
+      const path = process.env.MOJIAN_CONFIG_PATH;
+      const temporaryPath = path + "." + process.pid + "." + collisionId + ".tmp";
+      crypto.randomUUID = () => collisionId;
+      syncBuiltinESMExports();
+      await writeFile(temporaryPath, "foreign", "utf8");
+      const { writeConfig } = await import(process.env.MOJIAN_CONFIG_MODULE);
+
+      let writeError;
+      try {
+        await writeConfig(path, JSON.parse(process.env.MOJIAN_VALID_CONFIG));
+      } catch (error) {
+        writeError = error;
+      }
+      if (writeError?.code !== "EEXIST") {
+        throw new Error("expected exclusive-create collision");
+      }
+
+      try {
+        process.stdout.write(await readFile(temporaryPath, "utf8"));
+      } catch (error) {
+        process.stdout.write("missing:" + error.code);
+      }
+    `;
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ["--input-type=module", "--eval", collisionScript],
+      {
+        env: {
+          ...process.env,
+          MOJIAN_COLLISION_ID: collisionId,
+          MOJIAN_CONFIG_PATH: path,
+          MOJIAN_CONFIG_MODULE: pathToFileURL(
+            join(process.cwd(), "scripts", "mojian-cli", "config.mjs"),
+          ).href,
+          MOJIAN_VALID_CONFIG: JSON.stringify(validConfig),
+        },
+      },
+    );
+
+    expect(stdout).toBe("foreign");
   });
 
   it("rejects invalid configuration before writing it", async () => {

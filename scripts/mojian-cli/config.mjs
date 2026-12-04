@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 
@@ -66,17 +66,22 @@ export async function readConfig(path) {
 export async function writeConfig(path, rawConfig) {
   const config = validateConfig(rawConfig);
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  let temporaryFile;
+  let ownsTemporaryFile = false;
 
   try {
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(temporaryPath, `${JSON.stringify(config, null, 2)}\n`, {
-      encoding: "utf8",
-      flag: "wx",
-      mode: 0o600,
-    });
+    temporaryFile = await open(temporaryPath, "wx", 0o600);
+    ownsTemporaryFile = true;
+    await temporaryFile.writeFile(`${JSON.stringify(config, null, 2)}\n`, "utf8");
+    await temporaryFile.close();
+    temporaryFile = undefined;
     await rename(temporaryPath, path);
   } catch (error) {
-    await rm(temporaryPath, { force: true }).catch(() => {});
+    await temporaryFile?.close().catch(() => {});
+    if (ownsTemporaryFile) {
+      await rm(temporaryPath, { force: true }).catch(() => {});
+    }
     throw error;
   }
 }
