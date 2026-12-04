@@ -15,6 +15,8 @@ release/
 test-results/
 playwright-report/
 .worktrees/
+/src-tauri/target/
+/src-tauri/gen/
 *.local
 
 # Editor directories and files
